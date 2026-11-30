@@ -63,12 +63,5 @@ class DefaultFirebaseOptions {
     iosBundleId: 'com.skillbridge.app',
   );
 
-  static const FirebaseOptions windows = FirebaseOptions(
-    apiKey: 'AIzaSyA_SkillBridgeWinApiKeyPlaceholder_1928',
-    appId: '1:1029384756:web:skillbridge9871',
-    messagingSenderId: '1029384756',
-    projectId: 'skillbridge-app',
-    authDomain: 'skillbridge-app.firebaseapp.com',
-    storageBucket: 'skillbridge-app.appspot.com',
-  );
+  static const FirebaseOptions windows = web;
 }
