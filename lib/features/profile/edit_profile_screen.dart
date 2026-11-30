@@ -1,8 +1,11 @@
-import 'dart:io';
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/providers/app_providers.dart';
@@ -30,7 +33,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
 
   String _availability = 'Flexible';
   String _learningMethod = 'Both';
-  File? _selectedImageFile;
+  XFile? _selectedImageFile;
+  Uint8List? _selectedImageBytes;
   bool _isLoading = false;
   bool _initialized = false;
 
@@ -40,8 +44,12 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     if (!_initialized) {
       final user = ref.read(currentUserProvider).value;
       _fullNameController = TextEditingController(text: user?.fullName ?? '');
-      _universityController = TextEditingController(text: user?.university ?? '');
-      _departmentController = TextEditingController(text: user?.department ?? '');
+      _universityController = TextEditingController(
+        text: user?.university ?? '',
+      );
+      _departmentController = TextEditingController(
+        text: user?.department ?? '',
+      );
       _semesterController = TextEditingController(text: user?.semester ?? '');
       _bioController = TextEditingController(text: user?.bio ?? '');
       _locationController = TextEditingController(text: user?.location ?? '');
@@ -66,8 +74,10 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     final storageService = ref.read(storageServiceProvider);
     final file = await storageService.pickImage(source: ImageSource.gallery);
     if (file != null) {
+      final bytes = await file.readAsBytes();
       setState(() {
         _selectedImageFile = file;
+        _selectedImageBytes = bytes;
       });
     }
   }
@@ -86,13 +96,10 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       // Upload image if newly selected
       if (_selectedImageFile != null) {
         final storageService = ref.read(storageServiceProvider);
-        final uploaded = await storageService.uploadProfileImage(
+        imageUrl = await storageService.uploadProfileImage(
           userId: currentUser.uid,
           imageFile: _selectedImageFile!,
         );
-        if (uploaded != null) {
-          imageUrl = uploaded;
-        }
       }
 
       final updatedUser = currentUser.copyWith(
@@ -108,7 +115,16 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
         updatedAt: DateTime.now(),
       );
 
-      await ref.read(userRepositoryProvider).updateUser(updatedUser);
+      try {
+        await ref
+            .read(userRepositoryProvider)
+            .updateUser(updatedUser)
+            .timeout(const Duration(seconds: 30));
+      } on TimeoutException {
+        throw TimeoutException(
+          'The photo uploaded, but saving the profile to Firestore timed out.',
+        );
+      }
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -122,7 +138,10 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e'), backgroundColor: AppColors.error),
+          SnackBar(
+            content: Text('Error: $e'),
+            backgroundColor: AppColors.error,
+          ),
         );
       }
     } finally {
@@ -138,9 +157,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.backgroundLight,
-      appBar: AppBar(
-        title: const Text('Edit Profile'),
-      ),
+      appBar: AppBar(title: const Text('Edit Profile')),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
@@ -155,9 +172,9 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                     children: [
                       ClipRRect(
                         borderRadius: BorderRadius.circular(48),
-                        child: _selectedImageFile != null
-                            ? Image.file(
-                                _selectedImageFile!,
+                        child: _selectedImageBytes != null
+                            ? Image.memory(
+                                _selectedImageBytes!,
                                 width: 96,
                                 height: 96,
                                 fit: BoxFit.cover,
@@ -179,7 +196,11 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                               color: AppColors.primary,
                               shape: BoxShape.circle,
                             ),
-                            child: const Icon(Icons.camera_alt, color: Colors.white, size: 18),
+                            child: const Icon(
+                              Icons.camera_alt,
+                              color: Colors.white,
+                              size: 18,
+                            ),
                           ),
                         ),
                       ),
@@ -219,7 +240,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                       child: CustomTextField(
                         label: 'Department',
                         controller: _departmentController,
-                        validator: (v) => Validators.requiredField(v, 'Department'),
+                        validator: (v) =>
+                            Validators.requiredField(v, 'Department'),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -228,7 +250,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                       child: CustomTextField(
                         label: 'Semester',
                         controller: _semesterController,
-                        validator: (v) => Validators.requiredField(v, 'Semester'),
+                        validator: (v) =>
+                            Validators.requiredField(v, 'Semester'),
                       ),
                     ),
                   ],
@@ -253,7 +276,10 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                 DropdownButtonFormField<String>(
                   initialValue: _availability,
                   decoration: const InputDecoration(
-                    contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
                   ),
                   items: AppConstants.availabilityOptions.map((opt) {
                     return DropdownMenuItem(value: opt, child: Text(opt));
@@ -273,7 +299,10 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                 DropdownButtonFormField<String>(
                   initialValue: _learningMethod,
                   decoration: const InputDecoration(
-                    contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
                   ),
                   items: AppConstants.learningMethods.map((m) {
                     return DropdownMenuItem(value: m, child: Text(m));

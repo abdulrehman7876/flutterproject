@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
@@ -24,6 +24,8 @@ class NotificationService {
   Future<void> initialize({
     void Function(String? payload)? onNotificationClick,
   }) async {
+    if (kIsWeb) return;
+
     // Request notification permissions
     await _fcm.requestPermission(
       alert: true,
@@ -33,7 +35,10 @@ class NotificationService {
     );
 
     // Initialize local notifications only on supported platforms (e.g. Android/iOS)
-    if (Platform.isAndroid || Platform.isIOS || Platform.isMacOS) {
+    if (!kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS ||
+            defaultTargetPlatform == TargetPlatform.macOS)) {
       const AndroidInitializationSettings androidSettings =
           AndroidInitializationSettings('@mipmap/ic_launcher');
       const DarwinInitializationSettings iosSettings =
@@ -92,7 +97,12 @@ class NotificationService {
     required String body,
     String? payload,
   }) async {
-    if (!Platform.isAndroid && !Platform.isIOS && !Platform.isMacOS) return;
+    if (kIsWeb ||
+        (defaultTargetPlatform != TargetPlatform.android &&
+            defaultTargetPlatform != TargetPlatform.iOS &&
+            defaultTargetPlatform != TargetPlatform.macOS)) {
+      return;
+    }
 
     final AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
       _channel.id,
