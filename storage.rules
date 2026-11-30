@@ -1,0 +1,27 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Profile images: profile_images/{userId}/{fileName}
+    match /profile_images/{userId}/{fileName} {
+      // Any authenticated student can view profile photos
+      allow read: if isAuthenticated();
+
+      // Only the account owner can upload their picture (max 5MB, images only)
+      allow write: if isOwner(userId)
+                   && request.resource.size < 5 * 1024 * 1024
+                   && request.resource.contentType.matches('image/.*');
+
+      // Only owner can delete their picture
+      allow delete: if isOwner(userId);
+    }
+  }
+}
